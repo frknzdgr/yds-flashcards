@@ -46,13 +46,13 @@ export default function Study({ title, ids, cards, onRate, onExit }: {
   return (
     <div className="space-y-4">
       <header className="flex items-center justify-between gap-2">
-        <button className="ghost" onClick={onExit}>Geri</button>
+        <button className="ghost" onClick={onExit}>Back</button>
         <b className="truncate">{title}</b>
-        <span className="text-sm">{done}/{ids.length}</span>
+        <span className="text-sm tabular-nums text-slate-400">{done}/{ids.length}</span>
       </header>
       {!card ? (
-        <div className="fis"><h2 className="text-2xl font-bold">Oturum bitti</h2>
-          <button className="primary" onClick={onExit}>Destelere dön</button></div>
+        <div className="fis"><h2 className="text-2xl font-bold">Session complete</h2>
+          <button className="primary" onClick={onExit}>Back to decks</button></div>
       ) : (<>
         <div className="fis"
           onPointerDown={e => { start.current = { x: e.clientX, y: e.clientY }; swiped.current = false }}
@@ -62,25 +62,25 @@ export default function Study({ title, ids, cards, onRate, onExit }: {
           }}
           onClick={() => { if (!swiped.current) setFlipped(f => !f); swiped.current = false }}>
           {!flipped ? (<>
-            <h2 className="break-words font-serif text-4xl font-bold">{card.term}</h2>
+            <h2 lang="en" className="break-words text-4xl font-semibold tracking-tight">{card.term}</h2>
             {canSpeak
-              ? <button className="ghost" aria-label="Sesli oku" onPointerDown={e => e.stopPropagation()}
-                  onClick={e => { e.stopPropagation(); e.currentTarget.blur(); speak(card.term) }}>🔊 Dinle</button>
-              : <small>Bu tarayıcı sesli okumayı desteklemiyor.</small>}
+              ? <button className="ghost" aria-label="Play pronunciation" onPointerDown={e => e.stopPropagation()}
+                  onClick={e => { e.stopPropagation(); e.currentTarget.blur(); speak(card.term) }}>🔊 Listen</button>
+              : <small>Speech is not supported in this browser.</small>}
           </>) : (<>
-            <h2 className="break-words text-2xl font-bold">{card.meaning_tr}</h2>
-            {card.example && <p className="font-serif italic">{card.example}</p>}
+            <h2 lang="tr" className="break-words text-2xl font-bold">{card.meaning_tr}</h2>
+            {card.example && <p className="italic text-slate-300">{card.example}</p>}
             <small className="opacity-60">{card.deck}</small>
           </>)}
         </div>
         {flipped ? (
           <div className="grid grid-cols-3 gap-2">
-            <button className="btn bg-red-700 text-white" onClick={() => answer('unknown')}>Bilemedim</button>
-            <button className="btn bg-amber-400 text-slate-900" onClick={() => answer('hard')}>Zorlandım</button>
-            <button className="btn bg-green-700 text-white" onClick={() => answer('easy')}>Kolay</button>
+            <button className="btn bg-red-700 text-white" onClick={() => answer('unknown')}>Didn’t know</button>
+            <button className="btn bg-amber-400 text-slate-900" onClick={() => answer('hard')}>Hard</button>
+            <button className="btn bg-green-700 text-white" onClick={() => answer('easy')}>Easy</button>
           </div>
-        ) : <button className="primary w-full" onClick={e => { e.currentTarget.blur(); setFlipped(true) }}>Kartı çevir</button>}
-        <p className="hidden text-center text-sm opacity-60 md:block">Space çevir, 1 2 3 değerlendir, R sesli oku, Esc çık</p>
+        ) : <button className="primary w-full" onClick={e => { e.currentTarget.blur(); setFlipped(true) }}>Flip card</button>}
+        <p className="hidden text-center text-sm opacity-60 md:block">Space to flip, 1 2 3 to rate, R to listen, Esc to exit</p>
       </>)}
     </div>
   )

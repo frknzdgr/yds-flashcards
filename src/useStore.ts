@@ -10,23 +10,32 @@ const load = (): Card[] => { try { return JSON.parse(localStorage.getItem(KEY) |
 export function useStore() {
   const [cards, setCards] = useState<Card[]>(load)
   const [session, setSession] = useState<Session | null>(null)
-  const [status, setStatus] = useState(supabase ? 'Giriş yapılmadı' : 'Yalnızca bu cihazda')
+  const [status, setStatus] = useState(supabase ? 'Signed out' : 'Local only')
   const ref = useRef(cards), busy = useRef(false), again = useRef(false)
 
-  // Her değişiklik önce yerel depoya yazılır
+  // Every change is written locally first
   const commit = useCallback((fn: (p: Card[]) => Card[]) => {
     ref.current = fn(ref.current); setCards(ref.current)
     try { localStorage.setItem(KEY, JSON.stringify(ref.current)) }
-    catch { alert('Cihaz depolaması dolu; son değişiklik yerelde saklanamadı.') }
+    catch { alert('Device storage is full; the last change was not saved locally.') }
   }, [])
 
   const uid = session?.user.id
   const sync = useCallback(async () => {
     if (!supabase || !uid) return
     if (busy.current) { again.current = true; return }
-    busy.current = true; setStatus('Eşitleniyor…')
+    busy.current = true; setStatus('Syncing…')
     try {
-      // 1) Yerel değişiklikleri gönder
+      // 0) Drop cards deleted on any device
+      const gone = new Set<string>()
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from('deleted_cards').select('id').order('id').range(from, from + 999)
+        if (error) { if (['42P01', 'PGRST205'].includes(error.code)) break; throw error } // migration not run yet
+        data.forEach(r => gone.add(r.id))
+        if (data.length < 1000) break
+      }
+      if (gone.size) commit(p => p.filter(c => !gone.has(c.id)))
+      // 1) Push local changes
       const dirty = ref.current.filter(c => c.dirty)
       for (let i = 0; i < dirty.length; i += 500) {
         const part = dirty.slice(i, i + 500)
@@ -35,7 +44,7 @@ export function useStore() {
         const sent = new Map(part.map(c => [c.id, c.updated_at]))
         commit(p => p.map(c => sent.get(c.id) === c.updated_at ? { ...c, dirty: false } : c))
       }
-      // 2) Son eşitlemeden sonra değişenleri çek (1 dk güvenlik payı)
+      // 2) Pull changes since the last sync (1 min overlap)
       const cursorKey = `yds-cursor-${uid}`
       let cursor = localStorage.getItem(cursorKey) || '1970-01-01T00:00:00Z'
       const since = new Date(Math.max(0, Date.parse(cursor) - 60_000)).toISOString()
@@ -59,9 +68,9 @@ export function useStore() {
         cursor = rows[rows.length - 1].synced_at
         localStorage.setItem(cursorKey, cursor)
       }
-      setStatus('Eşitlendi')
+      setStatus('Synced')
     } catch (e) {
-      console.error(e); setStatus(navigator.onLine ? 'Eşitleme hatası' : 'Çevrimdışı')
+      console.error(e); setStatus(navigator.onLine ? 'Sync error' : 'Offline')
     } finally {
       busy.current = false
       if (again.current) { again.current = false; void sync() }
@@ -82,11 +91,29 @@ export function useStore() {
     return () => { window.removeEventListener('online', run); document.removeEventListener('visibilitychange', run) }
   }, [sync])
 
-  // Değişiklikten 2 sn sonra otomatik gönder
+  // Auto-push 2 s after a change
   useEffect(() => {
     if (!cards.some(c => c.dirty)) return
     const t = setTimeout(sync, 2000); return () => clearTimeout(t)
   }, [cards, sync])
 
-  return { cards, commit, sync, session, status }
+  const deleteDeck = useCallback(async (deck: string) => {
+    while (busy.current) await new Promise(r => setTimeout(r, 100)) // never overlap a sync
+    busy.current = true
+    try {
+      if (supabase) {
+        if (!uid) throw new Error('Sign in to delete decks.')
+        const check = await supabase.from('deleted_cards').select('id').limit(1)
+        if (check.error) throw new Error(`Delete unavailable (run the SQL migration): ${check.error.message}`)
+        const { error } = await supabase.from('cards').delete().eq('deck', deck)
+        if (error) throw new Error(error.message)
+      }
+      commit(p => p.filter(c => c.deck !== deck))
+    } finally {
+      busy.current = false
+      if (again.current) { again.current = false; void sync() }
+    }
+  }, [uid, commit, sync])
+
+  return { cards, commit, sync, session, status, deleteDeck }
 }

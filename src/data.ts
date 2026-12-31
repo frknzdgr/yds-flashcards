@@ -3,7 +3,7 @@ export interface Card {
   id: string; deck: string; term: string; meaning_tr: string; example: string
   box: number; review_count: number; last_rating: Rating | null
   next_review_at: string; updated_at: string
-  dirty?: boolean // yalnızca yerelde: buluta henüz gönderilmedi
+  dirty?: boolean // local only: not yet pushed
 }
 export type NewCard = Pick<Card, 'deck' | 'term' | 'meaning_tr' | 'example'>
 
@@ -33,7 +33,7 @@ export function shuffle<T>(a: T[]): T[] {
   return b
 }
 
-// Genel Tekrar: aynı kelimeden tek kart (en acil olan). Diğer kopyalara dokunulmaz.
+// General Review: one card per term (most urgent). Other copies are untouched.
 export function uniqueByTerm(cards: Card[]) {
   const m = new Map<string, Card>()
   for (const c of shuffle(cards)) {
